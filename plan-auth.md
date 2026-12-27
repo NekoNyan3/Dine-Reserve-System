@@ -1,6 +1,6 @@
 # Plan — Authentication & Security
 
-> Decision: **Better Auth + Google OAuth only**, break-glass = **2 allowlisted Google accounts** (2026-12-16)
+> Decision: **Better Auth + Google OAuth only**
 
 ## 1. Why this design
 
@@ -25,21 +25,23 @@ Staff → /admin/login → "Continue with Google"
   → Better Auth writes user + session rows to Postgres,
     sets HttpOnly Secure cookie (__Secure-better-auth.session_token)
   → every admin page/action calls auth.api.getSession() server-side
+    and re-checks that the email is still in the staff allowlist
 ```
 
-Sign-out deletes the DB session row → **instantly revocable** (fire someone, out immediately).
+Sign-out deletes the DB session row. Removing someone from the allowlist deletes **all of their session rows** in the same step, and every admin request re-checks the allowlist → **instantly revocable** (fire someone, out on their next click).
 
 ## 3. Security checklist
 
 - **Deny by default** — only emails in the `staff` table get in; require Google's `email_verified: true`. Zero open registration.
 - **Defense in depth** — route guard on `/admin/*` (proxy/middleware) **and** `getSession()` inside every admin server action. Never trust the client, never rely on hidden UI.
 - **DB sessions, not JWT** — revocable per device; "sign out everywhere" = one delete.
+- **Re-check on every request** — after `getSession()`, look the email up in the `staff` table again and refuse if it is gone (the allowlist is otherwise only checked at sign-in). Removing a staff member deletes their sessions in the same step. Do **not** enable Better Auth's `cookieCache`: with it on, a revoked session can stay active on other devices until the cache expires. Test: remove a signed-in test account → its next click is refused.
 - **Rate limiting** — Better Auth built-in limiter on auth routes (+ Upstash for global).
 - **Secrets** — `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BETTER_AUTH_SECRET` in Vercel env only, never the repo; rotate on leak.
 - **Google Cloud OAuth app** — exact redirect-URI allowlist (prod + localhost only); staff emails added as test users; basic `openid email profile` scopes need **no Google verification**.
 - **Preview deploys** — block `/admin` on non-production hostnames (preview URLs are accessible to anyone with the link).
 - **Audit log** — `who / when / what` on every admin mutation (own table).
-- **Roles** — `owner` (staff, hours, config) vs `staff` (reservations only), checked server-side in each action.
+- **Roles** — `owner` (staff list, tables, hours, closures, settings, plus everything `staff` can do) vs `staff` (reservations only), checked server-side in each action.
 - **Break-glass** — allowlist **2 Google accounts** (owner + backup). Lost/locked owner account still has a way in; no custom emergency login.
 - **Cookie defaults** — HttpOnly, Secure, SameSite=Lax (library default).
 
@@ -55,6 +57,6 @@ Sign-out deletes the DB session row → **instantly revocable** (fire someone, o
 ## 5. Implementation notes
 
 - Better Auth + Drizzle adapter → `user`, `session`, `account` tables generated via their schema helper into our migrations.
-- `signIn` hook = the allowlist check (one small function).
+- `signIn` hook = the allowlist check (one small function). The same check is re-run in the admin guard on every request, and the remove-staff action also deletes that person's `session` rows.
 - Effort: ~1 file of config + allowlist hook + route guard ≈ **half a day**.
 - Slots into **M0/M1** (admin needs it from the start).
