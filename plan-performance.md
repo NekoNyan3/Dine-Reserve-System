@@ -10,9 +10,11 @@
 | LCP on **Slow 4G** simulation | **< 1.5 s** | Lighthouse CI per PR |
 | CLS | **0** | fixed dimensions everywhere |
 | HTML (booking page) | **< 40 KB** gzip | CI size check |
-| First Load JS (public pages) | **< 50 KB** gzip | `size-limit` in CI |
-| Total page weight | **< 250 KB** | Lighthouse |
+| First Load JS (public pages) | **< 180 KB** gzip | `size-limit` in CI |
+| Total page weight | **< 300 KB** | Lighthouse |
 | Third-party requests | **0** | — |
+
+Why 180 KB: an empty one-line Next.js page already loads **~114 KB** of gzip JS on 15.5 and **~137 KB** on 16.5 (measured), so 50 KB is not reachable. 180 KB = the ~137 KB Next.js 16 baseline + ~40 KB of our own code. Page weight: 180 KB JS + ≤ 40 KB HTML + ≤ 60 KB hero = 280 KB, leaving ~20 KB for CSS and one font.
 
 A PR that blows a budget **fails CI**. Enforced from **M0 onward**, not bolted on.
 
@@ -73,4 +75,4 @@ Service worker (OPTIONAL, M5 stretch)← McMaster-style ~7 ms repeat loads
 
 Video backgrounds · carousels · chat widgets · animation libraries · web fonts beyond one file · client-side routers for first paint · marketing pixels · any byte the user didn't ask for.
 
-**Expected outcome:** ~30 KB HTML + ~40 KB JS + one ~50 KB hero → **sub-1.5 s LCP on Slow 4G**, near-instant repeat visits — the mcmaster.com feel, built with Next.js conventions.
+**Expected outcome:** ~30 KB HTML + ~180 KB JS (~137 KB framework + ~40 KB ours) + one ~50 KB hero ≈ 260 KB, inside the 300 KB budget. The **LCP < 1.5 s on Slow 4G** target stays; the M0 Lighthouse run shows whether the framework's weight allows it. Repeat visits come from the caching ladder (§3) — the mcmaster.com feel, built with Next.js conventions.
